@@ -22,6 +22,18 @@ logger = logging.getLogger(__name__)
 ### trusted paths or perform its own JWT validation.
 ###
 def handler(event, context):
+    allowed_origins = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173").split(",")
+    headers = event.get("headers") or {}
+    request_origin = next(
+        (value for key, value in headers.items() if key.lower() == "origin"), None
+    )
+
+    def response(status, body):
+        headers = {"Content-Type": "application/json", "Vary": "Origin"}
+        if request_origin in allowed_origins:
+            headers["Access-Control-Allow-Origin"] = request_origin
+        return {"statusCode": status, "headers": headers, "body": json.dumps(body)}
+
     claims = (event.get("requestContext") or {}).get("authorizer") or {}
     user_id = claims.get("claims", {}).get("sub")
     if not user_id:
@@ -128,15 +140,3 @@ def publish_task_created(item):
             "version": 1,
         })
     )
-
-def response(status, body):
-    return {
-        "statusCode": status,
-        "headers": {
-            "Content-Type": "application/json",
-            "Access-Control-Allow-Origin": os.getenv(
-                "FRONTEND_ORIGIN", "http://localhost:5173"
-            ),
-        },
-        "body": json.dumps(body),
-    }

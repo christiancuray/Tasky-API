@@ -1,3 +1,5 @@
+import os
+
 from aws_cdk import (
     CfnOutput,
     Duration,
@@ -11,6 +13,8 @@ from aws_cdk import (
     aws_lambda_event_sources as event_sources,
 )
 from constructs import Construct
+
+
 class ServerlessTaskApiStack(Stack):
 
     def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
@@ -23,7 +27,11 @@ class ServerlessTaskApiStack(Stack):
         #     self, "ServerlessTaskApiQueue",
         #     visibility_timeout=Duration.seconds(300),
         # )
-        frontend_origin = "http://localhost:5173"
+
+        configured_origins = os.getenv("FRONTEND_ORIGIN", "")
+        frontend_origins = [
+            origin.strip() for origin in configured_origins.split(",") if origin.strip()
+        ] or ["http://localhost:5173"]
 
         # Cognito User Pool
         pool = cognito.UserPool(
@@ -95,7 +103,7 @@ class ServerlessTaskApiStack(Stack):
             timeout=Duration.seconds(15),
             environment={
                 "TASKS_TABLE_NAME": tasks_table.table_name,
-                "FRONTEND_ORIGIN": frontend_origin,
+                "FRONTEND_ORIGIN": ",".join(frontend_origins),
             },
         )
         tasks_table.grant_read_write_data(fn)
@@ -122,13 +130,13 @@ class ServerlessTaskApiStack(Stack):
         api = apigateway.RestApi(self, "TasksApi",
                                  rest_api_name="TasksServiceApi",
                                  default_cors_preflight_options=apigateway.CorsOptions(
-                                     allow_origins=[frontend_origin],
+                                     allow_origins=frontend_origins,
                                      allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
                                      allow_headers=["Authorization", "Content-Type"]
                                  ))
 
         cors_gateway_headers = {
-            "Access-Control-Allow-Origin": f"'{frontend_origin}'",
+            "Access-Control-Allow-Origin": f"'{frontend_origins[0]}'",
             "Access-Control-Allow-Headers": "'Authorization,Content-Type'",
             "Access-Control-Allow-Methods": "'GET,POST,PUT,DELETE,OPTIONS'",
         }
